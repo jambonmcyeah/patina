@@ -532,7 +532,7 @@ impl ImageData {
             .expect("Did not find MemoryAllocationModule Hob for DxeCore. Use patina::guid::DXE_CORE_ID as FFS GUID.");
 
         let mut image_info = empty_image_info();
-        image_info.system_table = core::ptr::from_mut(system_table).cast::<efi::SystemTable>();
+        image_info.system_table = system_table.as_mut_ptr();
         image_info.image_base = dxe_core_hob.alloc_descriptor.memory_base_address as *mut c_void;
         image_info.image_size = dxe_core_hob.alloc_descriptor.memory_length;
 
@@ -4495,6 +4495,20 @@ mod tests {
                     .private_image_data
                     .contains_key(&DXE_CORE_HANDLE)
             );
+
+            let loaded_image = PROTOCOL_DB
+                .get_interface_for_handle(DXE_CORE_HANDLE, efi::protocols::loaded_image::PROTOCOL_GUID)
+                .expect("the loaded image protocol should be installed")
+                .cast::<efi::protocols::loaded_image::Protocol>();
+            let system_table = SYSTEM_TABLE
+                .checked_lock()
+                .expect("test system table should be available")
+                .as_ref()
+                .expect("test system table should be initialized")
+                .as_mut_ptr();
+            // SAFETY: The dispatcher installed this protocol, and it stays valid.
+            assert_eq!(unsafe { (*loaded_image).system_table }, system_table);
+
             #[cfg(feature = "unstable-sbom")]
             assert!(
                 PROTOCOL_DB
